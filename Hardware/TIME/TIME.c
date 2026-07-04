@@ -1,121 +1,139 @@
-#include "TIME.h"  
+/**
+ * @file    TIME.c
+ * @brief   定时器驱动（含PWM和定时器中断功能）
+ */
+#include "TIME.h"
 
-
+/**
+ * @brief   PWM初始化（使用TIM3通道3，PB0输出）
+ * @note    配置TIM3为PWM模式1，ARR=20000, PSC=72，频率=50Hz
+ */
 void PWM_Init(void)
 {
-	/*开启时钟*/
-	RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);			//开启TIM2的时钟
-	RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);			//开启GPIOA的时钟
-	
-	/*GPIO初始化*/
+	RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);  /* 使能TIM3时钟 */
+	RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);  /* 使能GPIOB时钟 */
+
+	/* 配置PB0为复用推挽输出 */
 	GPIO_InitTypeDef GPIO_InitStructure;
 	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF_PP;
 	GPIO_InitStructure.GPIO_Pin = GPIO_Pin_0;
 	GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
-	GPIO_Init(GPIOB, &GPIO_InitStructure);							//将PA1引脚初始化为复用推挽输出	
-																	//受外设控制的引脚，均需要配置为复用模式
-	
-	/*配置时钟源*/
-	TIM_InternalClockConfig(TIM3);		//选择TIM2为内部时钟，若不调用此函数，TIM默认也为内部时钟
-	
-	/*时基单元初始化*/
-	TIM_TimeBaseInitTypeDef TIM_TimeBaseInitStructure;				//定义结构体变量
-	TIM_TimeBaseInitStructure.TIM_ClockDivision = TIM_CKD_DIV1;     //时钟分频，选择不分频，此参数用于配置滤波器时钟，不影响时基单元功能
-	TIM_TimeBaseInitStructure.TIM_CounterMode = TIM_CounterMode_Up; //计数器模式，选择向上计数
-	TIM_TimeBaseInitStructure.TIM_Period = 20000 - 1;				//计数周期，即ARR的值
-	TIM_TimeBaseInitStructure.TIM_Prescaler = 72 - 1;				//预分频器，即PSC的值
-	TIM_TimeBaseInitStructure.TIM_RepetitionCounter = 0;            //重复计数器，高级定时器才会用到
-	TIM_TimeBaseInit(TIM3, &TIM_TimeBaseInitStructure);             //将结构体变量交给TIM_TimeBaseInit，配置TIM2的时基单元
-	
-	/*输出比较初始化*/ 
-	TIM_OCInitTypeDef TIM_OCInitStructure;							//定义结构体变量
-	TIM_OCStructInit(&TIM_OCInitStructure);                         //结构体初始化，若结构体没有完整赋值
-	                                                                //则最好执行此函数，给结构体所有成员都赋一个默认值
-	                                                                //避免结构体初值不确定的问题
-	TIM_OCInitStructure.TIM_OCMode = TIM_OCMode_PWM1;               //输出比较模式，选择PWM模式1
-	TIM_OCInitStructure.TIM_OCPolarity = TIM_OCPolarity_High;       //输出极性，选择为高，若选择极性为低，则输出高低电平取反
-	TIM_OCInitStructure.TIM_OutputState = TIM_OutputState_Enable;   //输出使能
-	TIM_OCInitStructure.TIM_Pulse = 0;								//初始的CCR值
-	TIM_OC3Init(TIM3, &TIM_OCInitStructure);                        //将结构体变量交给TIM_OC2Init，配置TIM2的输出比较通道2
-	
-	/*TIM使能*/
-	TIM_Cmd(TIM3, ENABLE);			//使能TIM2，定时器开始运行
-//高级定时器TIM1定义,ARR = 20000,PSC = 72
+	GPIO_Init(GPIOB, &GPIO_InitStructure);
+
+	TIM_InternalClockConfig(TIM3);  /* 选择内部时钟 */
+
+	/* 配置时基单元 */
+	TIM_TimeBaseInitTypeDef TIM_TimeBaseInitStructure;
+	TIM_TimeBaseInitStructure.TIM_ClockDivision = TIM_CKD_DIV1;  /* 时钟分频 */
+	TIM_TimeBaseInitStructure.TIM_CounterMode = TIM_CounterMode_Up;  /* 向上计数 */
+	TIM_TimeBaseInitStructure.TIM_Period = 20000 - 1;  /* ARR自动重装值 */
+	TIM_TimeBaseInitStructure.TIM_Prescaler = 72 - 1;  /* PSC预分频器 */
+	TIM_TimeBaseInitStructure.TIM_RepetitionCounter = 0;  /* 重复计数器 */
+	TIM_TimeBaseInit(TIM3, &TIM_TimeBaseInitStructure);
+
+	/* 配置输出比较通道3 */
+	TIM_OCInitTypeDef TIM_OCInitStructure;
+	TIM_OCStructInit(&TIM_OCInitStructure);  /* 结构体初始化 */
+	TIM_OCInitStructure.TIM_OCMode = TIM_OCMode_PWM1;  /* PWM模式1 */
+	TIM_OCInitStructure.TIM_OCPolarity = TIM_OCPolarity_High;  /* 输出极性高 */
+	TIM_OCInitStructure.TIM_OutputState = TIM_OutputState_Enable;  /* 输出使能 */
+	TIM_OCInitStructure.TIM_Pulse = 0;  /* CCR初始值 */
+	TIM_OC3Init(TIM3, &TIM_OCInitStructure);
+
+	TIM_Cmd(TIM3, ENABLE);  /* 使能TIM3 */
 }
-void Time_Init(TIM_TypeDef * TIMx,uint16_t ARR,uint16_t PSC){
-	
-    TIM_TimeBaseInitTypeDef TIM_TimeBaseInitStructure;
+
+/**
+ * @brief   通用定时器中断初始化
+ * @param   TIMx    定时器外设指针（TIM1/TIM2/TIM3/TIM4）
+ * @param   ARR     自动重装值
+ * @param   PSC     预分频器值
+ * @note    配置定时器为向上计数、更新中断使能、NVIC优先级为(1,1)
+ *          TIM1为高级定时器，需额外配置BDTR寄存器
+ */
+void Time_Init(TIM_TypeDef *TIMx, uint16_t ARR, uint16_t PSC)
+{
+	TIM_TimeBaseInitTypeDef TIM_TimeBaseInitStructure;
 	TIM_BDTRInitTypeDef TIM_BDTRInitStructure;
-	
-	if (TIMx == TIM1){
-		RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM1, ENABLE);
-}
-	else if(TIMx == TIM2){
-	RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);
-	
+
+	/* 根据定时器类型使能对应时钟 */
+	if (TIMx == TIM1)
+	{
+		RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM1, ENABLE);  /* TIM1在APB2总线上 */
 	}
-	else if(TIMx == TIM3){
-	RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);
-	
+	else if (TIMx == TIM2)
+	{
+		RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);  /* TIM2在APB1总线上 */
 	}
-	else if(TIMx == TIM4){
-	RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM4, ENABLE);
-	
+	else if (TIMx == TIM3)
+	{
+		RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);  /* TIM3在APB1总线上 */
+	}
+	else if (TIMx == TIM4)
+	{
+		RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM4, ENABLE);  /* TIM4在APB1总线上 */
 	}
 
-    TIM_InternalClockConfig(TIMx);
+	TIM_InternalClockConfig(TIMx);  /* 选择内部时钟 */
 
-    TIM_TimeBaseInitStructure.TIM_ClockDivision = TIM_CKD_DIV1;
-    TIM_TimeBaseInitStructure.TIM_CounterMode = TIM_CounterMode_Up;
-    TIM_TimeBaseInitStructure.TIM_Period = ARR - 1;
-    TIM_TimeBaseInitStructure.TIM_Prescaler = PSC - 1;
-    TIM_TimeBaseInitStructure.TIM_RepetitionCounter = 0;
-	
-	TIM_TimeBaseInit(TIMx,&TIM_TimeBaseInitStructure);
-    TIM_ClearFlag(TIMx,TIM_FLAG_Update);
-	
-	if (TIMx == TIM1){
-		// 4. 配置BDTR寄存器（高级定时器必须配置，否则无输出）
-		TIM_BDTRInitStructure.TIM_OSSIState = TIM_OSSIState_Disable; // 离线状态（默认）
-		TIM_BDTRInitStructure.TIM_OSSRState = TIM_OSSRState_Disable; // 离线运行（默认）
-		TIM_BDTRInitStructure.TIM_LOCKLevel = TIM_LOCKLevel_OFF; // 锁定级别（默认）
-		TIM_BDTRInitStructure.TIM_DeadTime = 0; // 死区时间（0=无，若需则按手册计算）
-		TIM_BDTRInitStructure.TIM_Break = TIM_Break_Disable; // 刹车功能（禁用）
-		TIM_BDTRInitStructure.TIM_BreakPolarity = TIM_BreakPolarity_High; // 刹车电平（默认）
-		TIM_BDTRInitStructure.TIM_AutomaticOutput = TIM_AutomaticOutput_Enable; // 自动输出使能（关键！必须开启）
+	/* 配置时基单元 */
+	TIM_TimeBaseInitStructure.TIM_ClockDivision = TIM_CKD_DIV1;  /* 时钟分频 */
+	TIM_TimeBaseInitStructure.TIM_CounterMode = TIM_CounterMode_Up;  /* 向上计数 */
+	TIM_TimeBaseInitStructure.TIM_Period = ARR - 1;  /* ARR自动重装值 */
+	TIM_TimeBaseInitStructure.TIM_Prescaler = PSC - 1;  /* PSC预分频器 */
+	TIM_TimeBaseInitStructure.TIM_RepetitionCounter = 0;  /* 重复计数器 */
+
+	TIM_TimeBaseInit(TIMx, &TIM_TimeBaseInitStructure);
+	TIM_ClearFlag(TIMx, TIM_FLAG_Update);  /* 清除更新标志 */
+
+	/* TIM1为高级定时器，需额外配置BDTR寄存器 */
+	if (TIMx == TIM1)
+	{
+		TIM_BDTRInitStructure.TIM_OSSIState = TIM_OSSIState_Disable;
+		TIM_BDTRInitStructure.TIM_OSSRState = TIM_OSSRState_Disable;
+		TIM_BDTRInitStructure.TIM_LOCKLevel = TIM_LOCKLevel_OFF;
+		TIM_BDTRInitStructure.TIM_DeadTime = 0;
+		TIM_BDTRInitStructure.TIM_Break = TIM_Break_Disable;
+		TIM_BDTRInitStructure.TIM_BreakPolarity = TIM_BreakPolarity_High;
+		TIM_BDTRInitStructure.TIM_AutomaticOutput = TIM_AutomaticOutput_Enable;  /* 关键：使能自动输出 */
 		TIM_BDTRConfig(TIMx, &TIM_BDTRInitStructure);
-		
-		// 5. 使能定时器及PWM输出
-		TIM_ARRPreloadConfig(TIMx, ENABLE); // 使能ARR预装载
-		TIM_CtrlPWMOutputs(TIMx, ENABLE); // 高级定时器特有：使能PWM输出（必须调用）
-	}
-	
-	TIM_ITConfig(TIMx,TIM_IT_Update,ENABLE);
-	
-    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);
-    NVIC_InitTypeDef NVIC_InitStructure;
-	
-	if(TIMx == TIM1){
-	    NVIC_InitStructure.NVIC_IRQChannel = TIM1_UP_IRQn;
-}
-	else if(TIMx == TIM2){
-		NVIC_InitStructure.NVIC_IRQChannel = TIM2_IRQn;	
-	}
-	else if(TIMx == TIM3){
-		NVIC_InitStructure.NVIC_IRQChannel = TIM3_IRQn;	
-	}
-	else if(TIMx == TIM4){
-		NVIC_InitStructure.NVIC_IRQChannel = TIM4_IRQn;	
-	}
-    NVIC_InitStructure.NVIC_IRQChannelCmd = ENABLE;
-	
-    NVIC_InitStructure.NVIC_IRQChannelPreemptionPriority = 1;
-    NVIC_InitStructure.NVIC_IRQChannelSubPriority = 1;
-    NVIC_Init(&NVIC_InitStructure);
 
-    TIM_Cmd(TIMx,ENABLE);
-	TIM_ClearITPendingBit(TIMx,TIM_IT_Update);
+		TIM_ARRPreloadConfig(TIMx, ENABLE);  /* 使能ARR预装载 */
+		TIM_CtrlPWMOutputs(TIMx, ENABLE);  /* 高级定时器特有：使能PWM输出 */
+	}
 
+	TIM_ITConfig(TIMx, TIM_IT_Update, ENABLE);  /* 使能更新中断 */
+
+	/* 配置NVIC */
+	NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);  /* 优先级分组2：2位抢占优先级，2位子优先级 */
+	NVIC_InitTypeDef NVIC_InitStructure;
+
+	/* 根据定时器类型选择对应的中断通道 */
+	if (TIMx == TIM1)
+	{
+		NVIC_InitStructure.NVIC_IRQChannel = TIM1_UP_IRQn;
+	}
+	else if (TIMx == TIM2)
+	{
+		NVIC_InitStructure.NVIC_IRQChannel = TIM2_IRQn;
+	}
+	else if (TIMx == TIM3)
+	{
+		NVIC_InitStructure.NVIC_IRQChannel = TIM3_IRQn;
+	}
+	else if (TIMx == TIM4)
+	{
+		NVIC_InitStructure.NVIC_IRQChannel = TIM4_IRQn;
+	}
+
+	/* 配置中断优先级和使能 */
+	NVIC_InitStructure.NVIC_IRQChannelCmd = ENABLE;  /* 使能中断通道 */
+	NVIC_InitStructure.NVIC_IRQChannelPreemptionPriority = 1;  /* 抢占优先级1 */
+	NVIC_InitStructure.NVIC_IRQChannelSubPriority = 1;  /* 子优先级1 */
+	NVIC_Init(&NVIC_InitStructure);
+
+	TIM_Cmd(TIMx, ENABLE);  /* 使能定时器 */
+	TIM_ClearITPendingBit(TIMx, TIM_IT_Update);  /* 清除中断挂起标志 */
 }
 
 

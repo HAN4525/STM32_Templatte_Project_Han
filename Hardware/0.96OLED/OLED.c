@@ -1,22 +1,4 @@
 
-/***************************************************************************************
-  * 本程序由江协科技创建并免费开源共享
-  * 你可以任意查看、使用和修改，并应用到自己的项目之中
-  * 程序版权归江协科技所有，任何人或组织不得将其据为己有
-  * 
-  * 程序名称：				0.96寸OLED显示屏驱动程序（4针脚I2C接口）
-  * 程序创建时间：			2023.10.24
-  * 当前程序版本：			V2.0
-  * 当前版本发布时间：		2024.10.20
-  * 
-  * 江协科技官方网站：		jiangxiekeji.com
-  * 江协科技官方淘宝店：	jiangxiekeji.taobao.com
-  * 程序介绍及更新动态：	jiangxiekeji.com/tutorial/oled.html
-  * 
-  * 如果你发现程序中的漏洞或者笔误，可通过邮件向我们反馈：feedback@jiangxiekeji.com
-  * 发送邮件之前，你可以先到更新动态页面查看最新程序，如果此问题已经修改，则无需再发邮件
-  ***************************************************************************************
-  */
 
 #include "stm32f10x.h"
 #include "OLED.h"
@@ -71,293 +53,157 @@
   */
 
 
-/*全局变量*********************/
-
-/**
-  * OLED显存数组
-  * 所有的显示函数，都只是对此显存数组进行读写
-  * 随后调用OLED_Update函数或OLED_UpdateArea函数
-  * 才会将显存数组的数据发送到OLED硬件，进行显示
-  */
 uint8_t OLED_DisplayBuf[8][128];
 
-/*********************全局变量*/
 
-
-/*引脚配置*********************/
-
-/**
-  * 函    数：OLED写SCL高低电平
-  * 参    数：要写入SCL的电平值，范围：0/1
-  * 返 回 值：无
-  * 说    明：当上层函数需要写SCL时，此函数会被调用
-  *           用户需要根据参数传入的值，将SCL置为高电平或者低电平
-  *           当参数传入0时，置SCL为低电平，当参数传入1时，置SCL为高电平
-  */
-//void OLED_W_SCL(uint8_t BitValue)
-//{
-//	/*根据BitValue的值，将SCL置高电平或者低电平*/
-//	GPIO_WriteBit(GPIOB, GPIO_Pin_8, (BitAction)BitValue);
-//	
-//	/*如果单片机速度过快，可在此添加适量延时，以避免超出I2C通信的最大速度*/
-//	//...
-//}
-
-///**
-//  * 函    数：OLED写SDA高低电平
-//  * 参    数：要写入SDA的电平值，范围：0/1
-//  * 返 回 值：无
-//  * 说    明：当上层函数需要写SDA时，此函数会被调用
-//  *           用户需要根据参数传入的值，将SDA置为高电平或者低电平
-//  *           当参数传入0时，置SDA为低电平，当参数传入1时，置SDA为高电平
-//  */
-//void OLED_W_SDA(uint8_t BitValue)
-//{
-//	/*根据BitValue的值，将SDA置高电平或者低电平*/
-//	GPIO_WriteBit(GPIOB, GPIO_Pin_9, (BitAction)BitValue);
-//	
-//	/*如果单片机速度过快，可在此添加适量延时，以避免超出I2C通信的最大速度*/
-//	//...
-//}
-
-/**
-  * 函    数：OLED引脚初始化
-  * 参    数：无
-  * 返 回 值：无
-  * 说    明：当上层函数需要初始化时，此函数会被调用
-  *           用户需要将SCL和SDA引脚初始化为开漏模式，并释放引脚
-  */
 void OLED_GPIO_Init(void)
 {
 	uint32_t i, j;
 	
-	/*在初始化前，加入适量延时，待OLED供电稳定*/
-	for (i = 0; i < 1000; i ++)
+	for (i = 0; i < 1000; i++)
 	{
-		for (j = 0; j < 1000; j ++);
+		for (j = 0; j < 1000; j++);
 	}
 	
-	/*将SCL和SDA引脚初始化为开漏模式*/
-	GPIO_InitTypeDef  GPIO_InitStructure;
- 	RCC_APB2PeriphClockCmd(OLED_SCL_GPIO_CLK|OLED_SDA_GPIO_CLK, ENABLE);	 
-	GPIO_InitStructure.GPIO_Pin = OLED_SCL_PIN;	 
- 	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_Out_OD; 		 //
+	GPIO_InitTypeDef GPIO_InitStructure;
+	RCC_APB2PeriphClockCmd(OLED_SCL_GPIO_CLK | OLED_SDA_GPIO_CLK, ENABLE);
+	GPIO_InitStructure.GPIO_Pin = OLED_SCL_PIN;
+	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_Out_OD;
 	GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
- 	GPIO_Init(OLED_SCL_PROT, &GPIO_InitStructure);	  //
- 	GPIO_SetBits(OLED_SCL_PROT,OLED_SCL_PIN);
+	GPIO_Init(OLED_SCL_PROT, &GPIO_InitStructure);
+	GPIO_SetBits(OLED_SCL_PROT, OLED_SCL_PIN);
 	
-	GPIO_InitStructure.GPIO_Pin = OLED_SDA_PIN;	
-	GPIO_Init(OLED_SDA_PROT, &GPIO_InitStructure);	  //
- 	GPIO_SetBits(OLED_SDA_PROT,OLED_SDA_PIN);
-
-	/*释放SCL和SDA*/
+	GPIO_InitStructure.GPIO_Pin = OLED_SDA_PIN;
+	GPIO_Init(OLED_SDA_PROT, &GPIO_InitStructure);
+	GPIO_SetBits(OLED_SDA_PROT, OLED_SDA_PIN);
+	
 	OLED_W_SCL(1);
 	OLED_W_SDA(1);
 }
 
-/*********************引脚配置*/
 
-
-/*通信协议*********************/
-
-/**
-  * 函    数：I2C起始
-  * 参    数：无
-  * 返 回 值：无
-  */
 void OLED_I2C_Start(void)
 {
-	OLED_W_SDA(1);		//释放SDA，确保SDA为高电平
-	OLED_W_SCL(1);		//释放SCL，确保SCL为高电平
-	OLED_W_SDA(0);		//在SCL高电平期间，拉低SDA，产生起始信号
-	OLED_W_SCL(0);		//起始后把SCL也拉低，即为了占用总线，也为了方便总线时序的拼接
+	OLED_W_SDA(1);
+	OLED_W_SCL(1);
+	OLED_W_SDA(0);
+	OLED_W_SCL(0);
 }
 
-/**
-  * 函    数：I2C终止
-  * 参    数：无
-  * 返 回 值：无
-  */
 void OLED_I2C_Stop(void)
 {
-	OLED_W_SDA(0);		//拉低SDA，确保SDA为低电平
-	OLED_W_SCL(1);		//释放SCL，使SCL呈现高电平
-	OLED_W_SDA(1);		//在SCL高电平期间，释放SDA，产生终止信号
+	OLED_W_SDA(0);
+	OLED_W_SCL(1);
+	OLED_W_SDA(1);
 }
 
-/**
-  * 函    数：I2C发送一个字节
-  * 参    数：Byte 要发送的一个字节数据，范围：0x00~0xFF
-  * 返 回 值：无
-  */
 void OLED_I2C_SendByte(uint8_t Byte)
 {
 	uint8_t i;
 	
-	/*循环8次，主机依次发送数据的每一位*/
 	for (i = 0; i < 8; i++)
 	{
-		/*使用掩码的方式取出Byte的指定一位数据并写入到SDA线*/
-		/*两个!的作用是，让所有非零的值变为1*/
 		OLED_W_SDA(!!(Byte & (0x80 >> i)));
-		OLED_W_SCL(1);	//释放SCL，从机在SCL高电平期间读取SDA
-		OLED_W_SCL(0);	//拉低SCL，主机开始发送下一位数据
+		OLED_W_SCL(1);
+		OLED_W_SCL(0);
 	}
 	
-	OLED_W_SCL(1);		//额外的一个时钟，不处理应答信号
+	OLED_W_SCL(1);
 	OLED_W_SCL(0);
 }
 
-/**
-  * 函    数：OLED写命令
-  * 参    数：Command 要写入的命令值，范围：0x00~0xFF
-  * 返 回 值：无
-  */
 void OLED_WriteCommand(uint8_t Command)
 {
-	OLED_I2C_Start();				//I2C起始
-	OLED_I2C_SendByte(0x78);		//发送OLED的I2C从机地址
-	OLED_I2C_SendByte(0x00);		//控制字节，给0x00，表示即将写命令
-	OLED_I2C_SendByte(Command);		//写入指定的命令
-	OLED_I2C_Stop();				//I2C终止
+	OLED_I2C_Start();
+	OLED_I2C_SendByte(0x78);
+	OLED_I2C_SendByte(0x00);
+	OLED_I2C_SendByte(Command);
+	OLED_I2C_Stop();
 }
 
-/**
-  * 函    数：OLED写数据
-  * 参    数：Data 要写入数据的起始地址
-  * 参    数：Count 要写入数据的数量
-  * 返 回 值：无
-  */
 void OLED_WriteData(uint8_t *Data, uint8_t Count)
 {
 	uint8_t i;
 	
-	OLED_I2C_Start();				//I2C起始
-	OLED_I2C_SendByte(0x78);		//发送OLED的I2C从机地址
-	OLED_I2C_SendByte(0x40);		//控制字节，给0x40，表示即将写数据
-	/*循环Count次，进行连续的数据写入*/
-	for (i = 0; i < Count; i ++)
+	OLED_I2C_Start();
+	OLED_I2C_SendByte(0x78);
+	OLED_I2C_SendByte(0x40);
+	for (i = 0; i < Count; i++)
 	{
-		OLED_I2C_SendByte(Data[i]);	//依次发送Data的每一个数据
+		OLED_I2C_SendByte(Data[i]);
 	}
-	OLED_I2C_Stop();				//I2C终止
+	OLED_I2C_Stop();
 }
 
-/*********************通信协议*/
 
-
-/*硬件配置*********************/
-
-/**
-  * 函    数：OLED初始化
-  * 参    数：无
-  * 返 回 值：无
-  * 说    明：使用前，需要调用此初始化函数
-  */
 void OLED_Init(void)
 {
-	OLED_GPIO_Init();			//先调用底层的端口初始化
+	OLED_GPIO_Init();
 	
-	/*写入一系列的命令，对OLED进行初始化配置*/
-	OLED_WriteCommand(0xAE);	//设置显示开启/关闭，0xAE关闭，0xAF开启
+	OLED_WriteCommand(0xAE);
 	
-	OLED_WriteCommand(0xD5);	//设置显示时钟分频比/振荡器频率
-	OLED_WriteCommand(0x80);	//0x00~0xFF
+	OLED_WriteCommand(0xD5);
+	OLED_WriteCommand(0x80);
 	
-	OLED_WriteCommand(0xA8);	//设置多路复用率
-	OLED_WriteCommand(0x3F);	//0x0E~0x3F
+	OLED_WriteCommand(0xA8);
+	OLED_WriteCommand(0x3F);
 	
-	OLED_WriteCommand(0xD3);	//设置显示偏移
-	OLED_WriteCommand(0x00);	//0x00~0x7F
+	OLED_WriteCommand(0xD3);
+	OLED_WriteCommand(0x00);
 	
-	OLED_WriteCommand(0x40);	//设置显示开始行，0x40~0x7F
+	OLED_WriteCommand(0x40);
 	
-	OLED_WriteCommand(0xA1);	//设置左右方向，0xA1正常，0xA0左右反置
+	OLED_WriteCommand(0xA1);
 	
-	OLED_WriteCommand(0xC8);	//设置上下方向，0xC8正常，0xC0上下反置
-
-	OLED_WriteCommand(0xDA);	//设置COM引脚硬件配置
+	OLED_WriteCommand(0xC8);
+	
+	OLED_WriteCommand(0xDA);
 	OLED_WriteCommand(0x12);
 	
-	OLED_WriteCommand(0x81);	//设置对比度
-	OLED_WriteCommand(0xCF);	//0x00~0xFF
-
-	OLED_WriteCommand(0xD9);	//设置预充电周期
-	OLED_WriteCommand(0xF1);
-
-	OLED_WriteCommand(0xDB);	//设置VCOMH取消选择级别
-	OLED_WriteCommand(0x30);
-
-	OLED_WriteCommand(0xA4);	//设置整个显示打开/关闭
-
-	OLED_WriteCommand(0xA6);	//设置正常/反色显示，0xA6正常，0xA7反色
-
-	OLED_WriteCommand(0x8D);	//设置充电泵
-	OLED_WriteCommand(0x14);
-
-	OLED_WriteCommand(0xAF);	//开启显示
+	OLED_WriteCommand(0x81);
+	OLED_WriteCommand(0xCF);
 	
-	OLED_Clear();				//清空显存数组
-	OLED_Update();				//更新显示，清屏，防止初始化后未显示内容时花屏
+	OLED_WriteCommand(0xD9);
+	OLED_WriteCommand(0xF1);
+	
+	OLED_WriteCommand(0xDB);
+	OLED_WriteCommand(0x30);
+	
+	OLED_WriteCommand(0xA4);
+	
+	OLED_WriteCommand(0xA6);
+	
+	OLED_WriteCommand(0x8D);
+	OLED_WriteCommand(0x14);
+	
+	OLED_WriteCommand(0xAF);
+	
+	OLED_Clear();
+	OLED_Update();
 }
 
-/**
-  * 函    数：OLED设置显示光标位置
-  * 参    数：Page 指定光标所在的页，范围：0~7
-  * 参    数：X 指定光标所在的X轴坐标，范围：0~127
-  * 返 回 值：无
-  * 说    明：OLED默认的Y轴，只能8个Bit为一组写入，即1页等于8个Y轴坐标
-  */
 void OLED_SetCursor(uint8_t Page, uint8_t X)
 {
-	/*如果使用此程序驱动1.3寸的OLED显示屏，则需要解除此注释*/
-	/*因为1.3寸的OLED驱动芯片（SH1106）有132列*/
-	/*屏幕的起始列接在了第2列，而不是第0列*/
-	/*所以需要将X加2，才能正常显示*/
-//	X += 2;
-	
-	/*通过指令设置页地址和列地址*/
-	OLED_WriteCommand(0xB0 | Page);					//设置页位置
-	OLED_WriteCommand(0x10 | ((X & 0xF0) >> 4));	//设置X位置高4位
-	OLED_WriteCommand(0x00 | (X & 0x0F));			//设置X位置低4位
+	OLED_WriteCommand(0xB0 | Page);
+	OLED_WriteCommand(0x10 | ((X & 0xF0) >> 4));
+	OLED_WriteCommand(0x00 | (X & 0x0F));
 }
 
-/*********************硬件配置*/
 
-
-/*工具函数*********************/
-
-/*工具函数仅供内部部分函数使用*/
-
-/**
-  * 函    数：次方函数
-  * 参    数：X 底数
-  * 参    数：Y 指数
-  * 返 回 值：等于X的Y次方
-  */
 uint32_t OLED_Pow(uint32_t X, uint32_t Y)
 {
-	uint32_t Result = 1;	//结果默认为1
-	while (Y --)			//累乘Y次
+	uint32_t Result = 1;
+	while (Y--)
 	{
-		Result *= X;		//每次把X累乘到结果上
+		Result *= X;
 	}
 	return Result;
 }
 
-/**
-  * 函    数：判断指定点是否在指定多边形内部
-  * 参    数：nvert 多边形的顶点数
-  * 参    数：vertx verty 包含多边形顶点的x和y坐标的数组
-  * 参    数：testx testy 测试点的X和y坐标
-  * 返 回 值：指定点是否在指定多边形内部，1：在内部，0：不在内部
-  */
 uint8_t OLED_pnpoly(uint8_t nvert, int16_t *vertx, int16_t *verty, int16_t testx, int16_t testy)
 {
 	int16_t i, j, c = 0;
 	
-	/*此算法由W. Randolph Franklin提出*/
-	/*参考链接：https://wrfranklin.org/Research/Short_Notes/pnpoly.html*/
 	for (i = 0, j = nvert - 1; i < nvert; j = i++)
 	{
 		if (((verty[i] > testy) != (verty[j] > testy)) &&
@@ -369,84 +215,43 @@ uint8_t OLED_pnpoly(uint8_t nvert, int16_t *vertx, int16_t *verty, int16_t testx
 	return c;
 }
 
-/**
-  * 函    数：判断指定点是否在指定角度内部
-  * 参    数：X Y 指定点的坐标
-  * 参    数：StartAngle EndAngle 起始角度和终止角度，范围：-180~180
-  *           水平向右为0度，水平向左为180度或-180度，下方为正数，上方为负数，顺时针旋转
-  * 返 回 值：指定点是否在指定角度内部，1：在内部，0：不在内部
-  */
 uint8_t OLED_IsInAngle(int16_t X, int16_t Y, int16_t StartAngle, int16_t EndAngle)
 {
 	int16_t PointAngle;
-	PointAngle = atan2(Y, X) / 3.14 * 180;	//计算指定点的弧度，并转换为角度表示
-	if (StartAngle < EndAngle)	//起始角度小于终止角度的情况
+	PointAngle = atan2(Y, X) / 3.14 * 180;
+	if (StartAngle < EndAngle)
 	{
-		/*如果指定角度在起始终止角度之间，则判定指定点在指定角度*/
 		if (PointAngle >= StartAngle && PointAngle <= EndAngle)
 		{
 			return 1;
 		}
 	}
-	else			//起始角度大于于终止角度的情况
+	else
 	{
-		/*如果指定角度大于起始角度或者小于终止角度，则判定指定点在指定角度*/
 		if (PointAngle >= StartAngle || PointAngle <= EndAngle)
 		{
 			return 1;
 		}
 	}
-	return 0;		//不满足以上条件，则判断判定指定点不在指定角度
+	return 0;
 }
 
-/*********************工具函数*/
 
-
-/*功能函数*********************/
-
-/**
-  * 函    数：将OLED显存数组更新到OLED屏幕
-  * 参    数：无
-  * 返 回 值：无
-  * 说    明：所有的显示函数，都只是对OLED显存数组进行读写
-  *           随后调用OLED_Update函数或OLED_UpdateArea函数
-  *           才会将显存数组的数据发送到OLED硬件，进行显示
-  *           故调用显示函数后，要想真正地呈现在屏幕上，还需调用更新函数
-  */
 void OLED_Update(void)
 {
 	uint8_t j;
-	/*遍历每一页*/
-	for (j = 0; j < 8; j ++)
+	for (j = 0; j < 8; j++)
 	{
-		/*设置光标位置为每一页的第一列*/
 		OLED_SetCursor(j, 0);
-		/*连续写入128个数据，将显存数组的数据写入到OLED硬件*/
 		OLED_WriteData(OLED_DisplayBuf[j], 128);
 	}
 }
 
-/**
-  * 函    数：将OLED显存数组部分更新到OLED屏幕
-  * 参    数：X 指定区域左上角的横坐标，范围：-32768~32767，屏幕区域：0~127
-  * 参    数：Y 指定区域左上角的纵坐标，范围：-32768~32767，屏幕区域：0~63
-  * 参    数：Width 指定区域的宽度，范围：0~128
-  * 参    数：Height 指定区域的高度，范围：0~64
-  * 返 回 值：无
-  * 说    明：此函数会至少更新参数指定的区域
-  *           如果更新区域Y轴只包含部分页，则同一页的剩余部分会跟随一起更新
-  * 说    明：所有的显示函数，都只是对OLED显存数组进行读写
-  *           随后调用OLED_Update函数或OLED_UpdateArea函数
-  *           才会将显存数组的数据发送到OLED硬件，进行显示
-  *           故调用显示函数后，要想真正地呈现在屏幕上，还需调用更新函数
-  */
 void OLED_UpdateArea(int16_t X, int16_t Y, uint8_t Width, uint8_t Height)
 {
 	int16_t j;
 	int16_t Page, Page1;
 	
-	/*负数坐标在计算页地址时需要加一个偏移*/
-	/*(Y + Height - 1) / 8 + 1的目的是(Y + Height) / 8并向上取整*/
 	Page = Y / 8;
 	Page1 = (Y + Height - 1) / 8 + 1;
 	if (Y < 0)
@@ -455,14 +260,11 @@ void OLED_UpdateArea(int16_t X, int16_t Y, uint8_t Width, uint8_t Height)
 		Page1 -= 1;
 	}
 	
-	/*遍历指定区域涉及的相关页*/
-	for (j = Page; j < Page1; j ++)
+	for (j = Page; j < Page1; j++)
 	{
-		if (X >= 0 && X <= 127 && j >= 0 && j <= 7)		//超出屏幕的内容不显示
+		if (X >= 0 && X <= 127 && j >= 0 && j <= 7)
 		{
-			/*设置光标位置为相关页的指定列*/
 			OLED_SetCursor(j, X);
-			/*连续写入Width个数据，将显存数组的数据写入到OLED硬件*/
 			OLED_WriteData(&OLED_DisplayBuf[j][X], Width);
 		}
 	}
